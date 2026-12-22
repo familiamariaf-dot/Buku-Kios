@@ -1,0 +1,92 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buku Kios</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#fddce4">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Aplikasi pembukuan sederhana untuk kios layanan keuangan: catat transaksi transfer, e-wallet dan pulsa, bon pelanggan, hitung cash pagi dan malam, saldo digital, serta rekap laba harian dan bulanan.">
+<style>
+:root{--bg:#fff8f4;--stripe:#fddce4;--teal:#0d6e6a;--card:#fff;--ink:#4a1f33;--mut:#855068;--line:#f2b8cb;--acc:#b8326e;--on:#fff;--bad:#b3341f;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:repeating-linear-gradient(90deg,var(--bg) 0 22px,var(--stripe) 22px 36px);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:12px;background:var(--bg);min-height:100vh}@media(min-width:600px){main{border-radius:16px}}h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:18px 0 6px}
+nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--card);width:100%;min-width:0}
+button{cursor:pointer}button.on,button.go{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+label{display:block;font-size:14px;color:var(--mut);margin-top:8px}label input,label select{color:var(--ink);font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row button{width:auto;padding:5px 9px}.box{background:var(--card);border-radius:10px;padding:10px 12px}.mut{color:var(--mut);font-size:14px}.bad{color:var(--bad)}.big{font-size:26px;font-weight:700;color:var(--teal)}
+</style></head><body><main>
+<h1>Buku Kios</h1>
+<label>Tanggal<input type="date" id="tgl"></label>
+<nav id="nav"></nav><div id="v"></div><p id="msg" role="status"></p>
+</main>
+<script id="logic">
+const PECAHAN=[100000,50000,20000,10000,5000,2000,1000,500,200,100];
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const sisa=(t,d)=>t.jual-sum(t.bayar.filter(p=>p.d<=d).map(p=>p.n));
+const piutang=(db,d,sebelum)=>sum(db.tx.filter(t=>t.bon&&(sebelum?t.d<d:t.d<=d)).map(t=>sisa(t,sebelum?prev(d):d)));
+const prev=d=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
+const aset=s=>s?sum(PECAHAN.map(p=>p*(s.cash[p]||0)))+sum(Object.values(s.saldo)):null;
+function rekap(db,cocok){
+ const t=db.tx.filter(x=>cocok(x.d)),l=db.lain.filter(x=>cocok(x.d)),j=k=>sum(l.filter(x=>x.jenis===k).map(x=>x.n));
+ const margin=sum(t.map(x=>x.jual-x.modal-x.biaya));
+ return{n:t.length,margin,biaya:j('biaya'),dapat:j('pendapatan'),tambah:j('tambah'),ambil:j('ambil'),laba:margin+j('pendapatan')-j('biaya')}}
+function selisih(db,d){
+ const s=db.snap[d]||{},a=aset(s.pagi),b=aset(s.malam);if(a===null||b===null)return null;
+ const r=rekap(db,x=>x===d);
+ return(b+piutang(db,d))-(a+piutang(db,d,true))-(r.laba+r.tambah-r.ambil)}
+</script>
+<script>
+const KEY='bukukios1',$=id=>document.getElementById(id);
+let db={tx:[],lain:[],snap:{},wallet:['DANA','OVO','GoPay','Rekening bank','Aplikasi pulsa']},tab='Catat',waktu='pagi';
+try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){$('msg').textContent='Data lama tidak bisa dibaca.'}
+const save=m=>{try{localStorage.setItem(KEY,JSON.stringify(db));$('msg').textContent=m}catch(e){$('msg').textContent='Gagal menyimpan. Salin cadangan sekarang.'}};
+const rp=n=>(n<0?'−':'')+'Rp'+Math.abs(n).toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=(id,label,v='')=>`<label>${label}<input type="number" inputmode="numeric" min="0" id="${id}" value="${v}"></label>`;
+const val=id=>Number($(id).value)||0;
+const d=new Date();$('tgl').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const list=(arr,key,f)=>arr.map((x,i)=>[x,i]).filter(([x])=>x.d===$('tgl').value).reverse().map(([x,i])=>`<div class="row"><span>${f(x)}</span><button data-del="${key}:${i}">Hapus</button></div>`).join('')||'<p class="mut">Belum ada catatan di tanggal ini.</p>';
+function banding(t){
+ const s=db.snap[t]||{},r=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
+ if(!s.pagi||!s.malam)return'<p class="mut">Simpan kas pagi dan malam untuk melihat perbandingan.</p>';
+ const c=x=>sum(PECAHAN.map(p=>p*(x.cash[p]||0))),g=x=>sum(Object.values(x.saldo)),h=rekap(db,d=>d===t),k=selisih(db,t);
+ return`<h2>Perbandingan malam</h2>${r('Cash pagi',rp(c(s.pagi)))}${r('Cash malam',rp(c(s.malam)))}${r('Digital pagi',rp(g(s.pagi)))}${r('Digital malam',rp(g(s.malam)))}${r('Perubahan total saldo',rp(aset(s.malam)-aset(s.pagi)))}${r('Untung bersih hari ini',rp(h.laba))}${r('Tambah modal',rp(h.tambah))}${r('Ambil pribadi',rp(h.ambil))}${r('Perubahan piutang bon',rp(piutang(db,t)-piutang(db,t,true)))}<div class="row"><span>Selisih</span><b class="${k?'bad':''}">${k===0?'Cocok':rp(k)}</b></div><p class="mut">Seharusnya perubahan saldo = untung + tambah modal − ambil pribadi − kenaikan piutang.</p>`}
+const views={
+Catat:()=>`<label>Layanan<select id="lay">${['Transfer','Tarik tunai','Top up e-wallet','Pulsa / data','Token / tagihan','Lainnya'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+<label>Dompet / akun<select id="dom">${db.wallet.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>
+<div class="two">${num('modal','Modal (uang keluar)')}${num('jual','Harga jual')}</div>${num('adm','Biaya tambahan yang kamu tanggung')}<div class="box" style="margin-top:8px">Untung bersih: <b id="untung">Rp0</b></div>
+<label><input type="checkbox" id="bon" style="width:auto"> Bon (belum dibayar)</label><label>Nama (wajib kalau bon)<input id="nama"></label>
+<p><button class="go" data-act="tx">Simpan transaksi</button></p>
+<h2>Transaksi</h2>${list(db.tx,'tx',x=>`${esc(x.layanan)}, ${esc(x.dompet)}${x.bon?' (bon '+esc(x.nama)+')':''}<br><span class="mut">Modal ${rp(x.modal)}, jual ${rp(x.jual)}, biaya ${rp(x.biaya)}</span><br><b>Untung bersih ${rp(x.jual-x.modal-x.biaya)}</b>`)}
+<h2>Di luar transaksi</h2><label>Jenis<select id="jenis"><option value="biaya">Biaya usaha</option><option value="pendapatan">Pendapatan lain</option><option value="tambah">Tambah modal</option><option value="ambil">Ambil untuk pribadi</option></select></label>${num('ln','Nominal')}<label>Keterangan<input id="ket"></label>
+<p><button data-act="lain">Simpan catatan</button></p>${list(db.lain,'lain',x=>`${esc(x.jenis)}: ${rp(x.n)} <span class="mut">${esc(x.ket)}</span>`)}`,
+Bon:()=>{const a=db.tx.map((x,i)=>[x,i,x.bon?sisa(x,'9999'):0]).filter(x=>x[2]>0);return`<div class="box">Total piutang<div class="big">${rp(sum(a.map(x=>x[2])))}</div></div>`+a.map(([x,i,s])=>`<div class="row"><span>${esc(x.nama)}<br><span class="mut">${x.d}, sisa ${rp(s)}</span></span><span style="display:flex;gap:6px"><input type="number" id="b${i}" aria-label="Nominal bayar ${esc(x.nama)}" placeholder="Bayar" style="width:110px"><button data-bayar="${i}">Terima</button></span></div>`).join('')},
+Kas:()=>{const s=(db.snap[$('tgl').value]||{})[waktu]||{cash:{},saldo:{}};return`<div class="two"><button data-w="pagi" class="${waktu==='pagi'?'on':''}">Pagi</button><button data-w="malam" class="${waktu==='malam'?'on':''}">Malam</button></div>
+<h2>Lembar / keping</h2><div class="two">${PECAHAN.map(p=>num('c'+p,rp(p),s.cash[p])).join('')}</div>
+<h2>Saldo digital</h2>${db.wallet.map((w,i)=>num('s'+i,esc(w),s.saldo[w])).join('')}
+<p><button class="go" data-act="kas">Simpan kas ${waktu}</button></p>${waktu==='malam'?banding($('tgl').value):''}
+<label>Daftar dompet (pisahkan dengan koma)<input id="wl" value="${esc(db.wallet.join(', '))}"></label><p><button data-act="wallet">Simpan daftar dompet</button></p>`},
+Rekap:()=>{const t=$('tgl').value,h=rekap(db,x=>x===t),m=rekap(db,x=>x.slice(0,7)===t.slice(0,7)),s=db.snap[t]||{},k=selisih(db,t),r=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`,o=v=>v===null?'belum diisi':rp(v);
+return`<div class="box">Laba hari ini<div class="big">${rp(h.laba)}</div><span class="mut">${h.n} transaksi</span></div>
+${r('Kas + saldo pagi',o(aset(s.pagi)))}${r('Kas + saldo malam',o(aset(s.malam)))}${r('Piutang awal',rp(piutang(db,t,true)))}${r('Piutang akhir',rp(piutang(db,t)))}
+<div class="row"><span>Selisih kontrol</span><b class="${k?'bad':''}">${k===null?'isi kas pagi dan malam':k===0?'Cocok':rp(k)}</b></div>
+<h2>Bulan ini</h2>${r('Untung transaksi',rp(m.margin))}${r('Biaya usaha',rp(m.biaya))}${r('Pendapatan lain',rp(m.dapat))}${r('Laba',rp(m.laba))}
+<h2>Cadangan data</h2><p class="mut">Data hanya ada di browser HP ini. Salin seminggu sekali, simpan di Drive atau chat ke diri sendiri.</p><textarea id="bk" rows="3" aria-label="Teks cadangan"></textarea><div class="two"><button data-act="backup">Buat teks cadangan</button><button data-act="restore">Pulihkan dari teks</button></div>`}};
+function render(){$('nav').innerHTML=Object.keys(views).map(k=>`<button data-tab="${k}" class="${k===tab?'on':''}">${k}</button>`).join('');$('v').innerHTML=views[tab]()}
+let yakin='';
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=b.dataset,t=$('tgl').value;
+ if(q.tab){tab=q.tab;$('msg').textContent=''}else if(q.w)waktu=q.w;
+ else if(q.del){if(yakin!==q.del){yakin=q.del;b.textContent='Yakin?';return}const[k,i]=q.del.split(':');db[k].splice(i,1);yakin='';save('Dihapus.')}
+ else if(q.bayar){const x=db.tx[q.bayar],n=val('b'+q.bayar);if(n<=0||n>sisa(x,'9999'))return $('msg').textContent='Isi nominal 1 sampai sisa bon.';x.bayar.push({d:t,n});save('Pembayaran diterima.')}
+ else if(q.act==='tx'){const bon=$('bon').checked,nama=$('nama').value.trim();if(!t||!$('jual').value||!$('modal').value||bon&&!nama)return $('msg').textContent='Lengkapi tanggal, modal, total, dan nama kalau bon.';db.tx.push({d:t,layanan:$('lay').value,dompet:$('dom').value,modal:val('modal'),jual:val('jual'),biaya:val('adm'),bon,nama,bayar:[]});save('Transaksi disimpan.')}
+ else if(q.act==='lain'){if(!t||val('ln')<=0)return $('msg').textContent='Isi nominal dulu.';db.lain.push({d:t,jenis:$('jenis').value,n:val('ln'),ket:$('ket').value});save('Catatan disimpan.')}
+ else if(q.act==='kas'){if(!t)return;(db.snap[t]??={})[waktu]={cash:Object.fromEntries(PECAHAN.map(p=>[p,val('c'+p)])),saldo:Object.fromEntries(db.wallet.map((w,i)=>[w,val('s'+i)]))};save('Kas '+waktu+' disimpan.')}
+ else if(q.act==='wallet'){const w=[...new Set($('wl').value.split(',').map(s=>s.trim()).filter(Boolean))];if(!w.length)return;db.wallet=w;save('Daftar dompet disimpan.')}
+ else if(q.act==='backup'){$('bk').value=JSON.stringify(db);$('bk').select();return $('msg').textContent='Salin semua teks di kotak.'}
+ else if(q.act==='restore'){try{const n=JSON.parse($('bk').value);if(!Array.isArray(n.tx)||!Array.isArray(n.lain)||!n.snap||!Array.isArray(n.wallet))throw 0;if(yakin!=='r'){yakin='r';b.textContent='Timpa data?';return}db=n;yakin='';save('Data dipulihkan.')}catch(x){return $('msg').textContent='Teks cadangan tidak valid.'}}
+ render()});
+document.addEventListener('input',e=>{if(['modal','jual','adm'].includes(e.target.id))$('untung').textContent=rp(val('jual')-val('modal')-val('adm'))});
+$('tgl').onchange=render;render();
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
